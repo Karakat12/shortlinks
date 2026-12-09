@@ -1,0 +1,42 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: app-config
+  namespace: shortlinks
+data:
+  DB_HOST: postgres
+  DB_PORT: "5432"
+  DB_NAME: shortlinks
+  DB_USER: shortlinks
+  DB_PASSWORD_FILE: /run/secrets/db_password
+  REDIS_URL: redis://redis:6379/0
+  CACHE_TTL_SECONDS: "300"
+  PUBLIC_BASE_URL: http://localhost:30080
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: nginx-config
+  namespace: shortlinks
+data:
+  default.conf: |
+    limit_req_zone $binary_remote_addr zone=api:10m rate=20r/s;
+    upstream app_upstream { server app:8000; keepalive 16; }
+    server {
+      listen 8080;
+      server_tokens off;
+      client_max_body_size 16k;
+      add_header X-Content-Type-Options nosniff always;
+      add_header X-Frame-Options DENY always;
+      location = /metrics { return 404; }
+      location = /readyz  { return 404; }
+      location = /nginx-health { access_log off; return 200 "ok\n"; }
+      location / {
+        limit_req zone=api burst=40 nodelay;
+        proxy_pass http://app_upstream;
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+      }
+    }

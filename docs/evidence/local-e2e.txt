@@ -1,0 +1,18 @@
+# Жергілікті e2e тексеру: PostgreSQL 16 + Redis 7 + uvicorn (процесс жаңа іске қосылған)
+$ curl -s localhost:8000/readyz
+{"postgres":true,"redis":true}
+$ curl -s -X POST localhost:8000/api/links -H "content-type: application/json" -d {"url":"https://satbayev.university/kz"}
+{"code":"qHJdj4r","short_url":"http://localhost:8080/r/qHJdj4r"}
+$ for i in 1 2 3; do curl -s -o /dev/null -w '%{http_code} %{redirect_url}\n' localhost:8000/r/qHJdj4r; done
+302 https://satbayev.university/kz
+302 https://satbayev.university/kz
+302 https://satbayev.university/kz
+$ curl -s localhost:8000/api/links/qHJdj4r
+{"code":"qHJdj4r","url":"https://satbayev.university/kz","clicks":3,"created_at":"2026-12-10T00:08:55.942420+05:00"}
+$ curl -s localhost:8000/metrics | grep -E "^(shortener_cache_requests_total|shortener_dependency_up)"
+shortener_cache_requests_total{result="miss"} 1.0
+shortener_cache_requests_total{result="hit"} 2.0
+shortener_dependency_up{dependency="postgres"} 1.0
+shortener_dependency_up{dependency="redis"} 1.0
+$ pytest -q
+5 passed in 0.70s

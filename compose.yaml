@@ -1,0 +1,137 @@
+# Жергілікті орналастыру: docker compose up -d --build --wait
+# Мониторингпен: docker compose --profile monitoring up -d --build --wait
+name: shortlinks
+
+x-hardening: &hardening
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options: { max-size: "10m", max-file: "3" }
+
+services:
+  nginx:
+    <<: *hardening
+    build: { context: ./nginx, target: runtime }
+    image: ${REGISTRY:-local}/shortlinks-nginx:${TAG:-1.0.0}
+    ports: ["127.0.0.1:8080:8080"]
+    tmpfs: ["/tmp:size=16m,noexec,nosuid"]
+    networks: [frontend]
+    depends_on:
+      app: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/nginx-health"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+    deploy:
+      resources: { limits: { cpus: "0.25", memory: 64M } }
+
+  app:
+    <<: *hardening
+    build: { context: ./app, target: runtime }
+    image: ${REGISTRY:-local}/shortlinks-app:${TAG:-1.0.0}
+    environment:
+      DB_HOST: postgres
+      DB_NAME: shortlinks
+      DB_USER: shortlinks
+      DB_PASSWORD_FILE: /run/secrets/db_password
+      REDIS_URL: redis://redis:6379/0
+      CACHE_TTL_SECONDS: "300"
+      PUBLIC_BASE_URL: http://localhost:8080
+    secrets: [db_password]
+    tmpfs: ["/tmp:size=32m,noexec,nosuid"]
+    networks: [frontend, backend, monitoring]
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/readyz', timeout=2).status == 200 else 1)"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 15s
+    deploy:
+      resources: { limits: { cpus: "0.50", memory: 256M } }
+
+  postgres:
+    <<: *hardening
+    image: ${POSTGRES_IMAGE:-postgres:16-alpine}
+    user: "70:70"                     # alpine образындағы postgres пайдаланушысы
+    environment:
+      POSTGRES_DB: shortlinks
+      POSTGRES_USER: shortlinks
+      POSTGRES_PASSWORD_FILE: /run/secrets/db_password
+      PGDATA: /var/lib/postgresql/data/pgdata
+    secrets: [db_password]
+    volumes: [pgdata:/var/lib/postgresql/data]
+    tmpfs: ["/var/run/postgresql:size=1m", "/tmp:size=16m"]
+    networks: [backend]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U shortlinks -d shortlinks"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    deploy:
+      resources: { limits: { cpus: "1.0", memory: 512M } }
+
+  redis:
+    <<: *hardening
+    image: ${REDIS_IMAGE:-redis:7.4-alpine}
+    user: "999:1000"                  # redis:redis
+    command: ["redis-server", "--save", "", "--appendonly", "no",
+              "--maxmemory", "64mb", "--maxmemory-policy", "allkeys-lru"]
+    networks: [backend]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    deploy:
+      resources: { limits: { cpus: "0.25", memory: 128M } }
+
+  prometheus:
+    <<: *hardening
+    profiles: [monitoring]
+    image: ${PROMETHEUS_IMAGE:-prom/prometheus:v3.1.0}
+    command: ["--config.file=/etc/prometheus/prometheus.yml",
+              "--storage.tsdb.path=/prometheus", "--storage.tsdb.retention.time=2d"]
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - promdata:/prometheus
+    ports: ["127.0.0.1:9090:9090"]
+    networks: [monitoring]
+
+  grafana:
+    <<: *hardening
+    profiles: [monitoring]
+    image: ${GRAFANA_IMAGE:-grafana/grafana:11.4.0}
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_SECURITY_ADMIN_PASSWORD__FILE: /run/secrets/grafana_admin_password
+    secrets: [grafana_admin_password]
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafanadata:/var/lib/grafana
+    tmpfs: ["/tmp:size=16m"]
+    ports: ["127.0.0.1:3000:3000"]
+    networks: [monitoring]
+    depends_on: [prometheus]
+
+networks:
+  frontend: {}
+  backend: { internal: true }        # postgres/redis сыртқы желіге шыға алмайды
+  monitoring: { internal: true }
+
+volumes:
+  pgdata: {}
+  promdata: {}
+  grafanadata: {}
+
+secrets:
+  db_password: { file: ./secrets/db_password.txt }
+  grafana_admin_password: { file: ./secrets/grafana_admin_password.txt }

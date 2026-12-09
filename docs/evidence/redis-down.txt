@@ -1,0 +1,5 @@
+$ redis-cli shutdown nosave  # кэшті әдейі тоқтату
+$ curl -s localhost:8000/readyz
+{"postgres":true,"redis":false}
+$ curl -s -o /dev/null -w '%{http_code}' localhost:8000/r/sSba9mt
+302

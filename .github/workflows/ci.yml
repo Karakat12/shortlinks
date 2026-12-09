@@ -1,0 +1,101 @@
+name: ci
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  TAG: ${{ github.sha }}
+
+jobs:
+  build-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Unit tests (Dockerfile test кезеңі)
+        run: docker build --target test -t local/shortlinks-app:test ./app
+
+      - name: Build images
+        run: |
+          docker build --target runtime -t local/shortlinks-app:${TAG} -t local/shortlinks-app:1.0.0 ./app
+          docker build --target runtime -t local/shortlinks-nginx:${TAG} -t local/shortlinks-nginx:1.0.0 ./nginx
+          mkdir -p reports
+          docker image ls --format 'table {{.Repository}}:{{.Tag}}\t{{.Size}}' | tee reports/image-sizes.txt
+          docker history local/shortlinks-app:1.0.0 --format '{{.Size}}\t{{.CreatedBy}}' | head -20 | tee reports/app-history.txt
+          docker run --rm --entrypoint id local/shortlinks-app:1.0.0 | tee reports/app-user.txt
+          docker run --rm --entrypoint id local/shortlinks-nginx:1.0.0 | tee reports/nginx-user.txt
+
+      - name: Install Trivy, Syft, kubeconform
+        run: |
+          curl -sfL https://raw.githubusercontent.com/aquasecurity/trivy/main/contrib/install.sh | sudo sh -s -- -b /usr/local/bin
+          curl -sSfL https://raw.githubusercontent.com/anchore/syft/main/install.sh | sudo sh -s -- -b /usr/local/bin
+          curl -sSL https://github.com/yannh/kubeconform/releases/latest/download/kubeconform-linux-amd64.tar.gz | sudo tar xz -C /usr/local/bin kubeconform
+
+      - name: Scan images + SBOM
+        run: TAG=1.0.0 ./scripts/scan.sh
+
+      - name: Validate manifests
+        run: |
+          kubeconform -strict -summary -ignore-filename-pattern 'kustomization' k8s/*.yaml | tee reports/kubeconform.txt
+          docker compose config --quiet && echo "compose.yaml: OK" | tee reports/compose-config.txt
+
+      - name: Compose e2e
+        run: |
+          make secrets
+          docker compose up -d --wait
+          docker compose ps | tee reports/compose-ps.txt
+          ./scripts/smoke.sh | tee reports/compose-smoke.txt
+          docker compose logs --tail=30 app nginx > reports/compose-logs.txt
+          docker compose down -v
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: reports
+          path: reports/
+
+  k8s-e2e:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build images
+        run: |
+          docker build --target runtime -t local/shortlinks-app:1.0.0 ./app
+          docker build --target runtime -t local/shortlinks-nginx:1.0.0 ./nginx
+      - name: Create kind cluster
+        run: |
+          command -v kind || { curl -sSLo kind https://kind.sigs.k8s.io/dl/latest/kind-linux-amd64 && chmod +x kind && sudo mv kind /usr/local/bin/; }
+          kind create cluster --wait 120s
+          kind load docker-image local/shortlinks-app:1.0.0 local/shortlinks-nginx:1.0.0
+      - name: Deploy
+        run: |
+          mkdir -p reports
+          kubectl apply -f k8s/00-namespace.yaml
+          kubectl -n shortlinks create secret generic db-credentials --from-literal=password="$(openssl rand -base64 24)"
+          kubectl apply -k k8s/
+          kubectl -n shortlinks rollout status statefulset/postgres --timeout=240s
+          kubectl -n shortlinks rollout status deployment/redis --timeout=120s
+          kubectl -n shortlinks rollout status deployment/app --timeout=240s
+          kubectl -n shortlinks rollout status deployment/nginx --timeout=120s
+          kubectl -n shortlinks get all,networkpolicy -o wide | tee reports/k8s-get-all.txt
+      - name: Smoke test
+        run: |
+          kubectl -n shortlinks port-forward svc/nginx 8080:80 >/dev/null 2>&1 &
+          sleep 5
+          BASE=http://localhost:8080 ./scripts/smoke.sh | tee reports/k8s-smoke.txt
+          kubectl -n shortlinks logs deploy/app --tail=20 > reports/k8s-app-logs.txt
+      - name: Debug on failure
+        if: failure()
+        run: |
+          kubectl -n shortlinks get pods -o wide
+          kubectl -n shortlinks describe pods | tail -100
+          kubectl -n shortlinks get events --sort-by=.lastTimestamp | tail -40
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: k8s-reports
+          path: reports/

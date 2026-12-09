@@ -1,0 +1,12 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: shortlinks
+resources:
+  - 00-namespace.yaml
+  - 10-configmap.yaml
+  - 20-postgres.yaml
+  - 30-redis.yaml
+  - 40-app.yaml
+  - 50-nginx.yaml
+  - 60-networkpolicy.yaml
+  - 70-prometheus.yaml

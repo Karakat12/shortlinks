@@ -1,0 +1,84 @@
+# Нөлдік сенім: бәріне тыйым, содан кейін тек қажетті ағындарға рұқсат.
+# Талап: NetworkPolicy-ді орындайтын CNI (Calico/Cilium), мысалы: minikube start --cni=calico
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: default-deny-all, namespace: shortlinks }
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: allow-dns-egress, namespace: shortlinks }
+spec:
+  podSelector: {}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: kube-system }
+          podSelector:
+            matchLabels: { k8s-app: kube-dns }
+      ports: [{ protocol: UDP, port: 53 }, { protocol: TCP, port: 53 }]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: nginx-policy, namespace: shortlinks }
+spec:
+  podSelector: { matchLabels: { app.kubernetes.io/name: nginx } }
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - ports: [{ protocol: TCP, port: 8080 }]        # сырттан тек осы порт
+  egress:
+    - to: [{ podSelector: { matchLabels: { app.kubernetes.io/name: app } } }]
+      ports: [{ protocol: TCP, port: 8000 }]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: app-policy, namespace: shortlinks }
+spec:
+  podSelector: { matchLabels: { app.kubernetes.io/name: app } }
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector: { matchLabels: { app.kubernetes.io/name: nginx } }
+        - podSelector: { matchLabels: { app.kubernetes.io/name: prometheus } }
+      ports: [{ protocol: TCP, port: 8000 }]
+  egress:
+    - to: [{ podSelector: { matchLabels: { app.kubernetes.io/name: postgres } } }]
+      ports: [{ protocol: TCP, port: 5432 }]
+    - to: [{ podSelector: { matchLabels: { app.kubernetes.io/name: redis } } }]
+      ports: [{ protocol: TCP, port: 6379 }]
+---
+# Дерекқорға тек app подтары қосыла алады
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: postgres-policy, namespace: shortlinks }
+spec:
+  podSelector: { matchLabels: { app.kubernetes.io/name: postgres } }
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from: [{ podSelector: { matchLabels: { app.kubernetes.io/name: app } } }]
+      ports: [{ protocol: TCP, port: 5432 }]
+  egress: []
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: redis-policy, namespace: shortlinks }
+spec:
+  podSelector: { matchLabels: { app.kubernetes.io/name: redis } }
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from: [{ podSelector: { matchLabels: { app.kubernetes.io/name: app } } }]
+      ports: [{ protocol: TCP, port: 6379 }]
+  egress: []
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: prometheus-policy, namespace: shortlinks }
+spec:
+  podSelector: { matchLabels: { app.kubernetes.io/name: prometheus } }
+  policyTypes: [Egress]
+  egress:
+    - to: [{ podSelector: { matchLabels: { app.kubernetes.io/name: app } } }]
+      ports: [{ protocol: TCP, port: 8000 }]
