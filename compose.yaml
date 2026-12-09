@@ -102,10 +102,11 @@ services:
       - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - promdata:/prometheus
     ports: ["127.0.0.1:9090:9090"]
-    networks: [monitoring]
+    networks: [monitoring, monitoring-ui]
 
   grafana:
     <<: *hardening
+    read_only: false                  # Grafana іске қосылғанда өз файлдарын жазады
     profiles: [monitoring]
     image: ${GRAFANA_IMAGE:-grafana/grafana:11.4.0}
     environment:
@@ -119,13 +120,16 @@ services:
       - grafanadata:/var/lib/grafana
     tmpfs: ["/tmp:size=16m"]
     ports: ["127.0.0.1:3000:3000"]
-    networks: [monitoring]
+    networks: [monitoring-ui]
     depends_on: [prometheus]
 
 networks:
   frontend: {}
   backend: { internal: true }        # postgres/redis сыртқы желіге шыға алмайды
-  monitoring: { internal: true }
+  monitoring: { internal: true }     # prometheus ↔ app (скрейп)
+  # internal желідегі контейнердің порты хостқа жарияланбайды,
+  # сондықтан UI үшін бөлек желі (порттар тек 127.0.0.1-де)
+  monitoring-ui: {}
 
 volumes:
   pgdata: {}
