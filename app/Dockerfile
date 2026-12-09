@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 # Базалық образ бір жерде бекітіледі. Өндірісте digest-пен бекіту: scripts/pin-digests.sh
-ARG PYTHON_IMAGE=python:3.12-slim-bookworm
+ARG PYTHON_IMAGE=python:3.12-slim-trixie
 
 # ---------- 1. builder: тәуелділіктерді бөлек venv-ке орнату ----------
 FROM ${PYTHON_IMAGE} AS builder

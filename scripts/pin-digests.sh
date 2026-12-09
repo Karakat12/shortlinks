@@ -10,4 +10,4 @@ pin() { local ref="$1"; local d
   echo "PROMETHEUS_IMAGE=$(pin prom/prometheus:v3.1.0)"
   echo "GRAFANA_IMAGE=$(pin grafana/grafana:11.4.0)"
 } | tee .env
-echo "Dockerfile ARG үшін: --build-arg PYTHON_IMAGE=$(pin python:3.12-slim-bookworm)"
+echo "Dockerfile ARG үшін: --build-arg PYTHON_IMAGE=$(pin python:3.12-slim-trixie)"

@@ -5,7 +5,7 @@
 | Компонент | Рөлі | Образ |
 |---|---|---|
 | **nginx** | кері прокси, жалғыз сыртқы кіру нүктесі, rate limit | `local/shortlinks-nginx` (`nginxinc/nginx-unprivileged:1.27-alpine` негізінде) |
-| **app** | FastAPI қолданбасы: сілтеме құру, бағыттау, статистика, `/metrics` | `local/shortlinks-app` (`python:3.12-slim-bookworm`, 4 кезеңді жинау) |
+| **app** | FastAPI қолданбасы: сілтеме құру, бағыттау, статистика, `/metrics` | `local/shortlinks-app` (`python:3.12-slim-trixie`, 4 кезеңді жинау) |
 | **postgres** | негізгі сақтау | `postgres:16-alpine` (ресми, UID 70) |
 | **redis** | оқу кэші (cache-aside, TTL 300 с) | `redis:7.4-alpine` (ресми, UID 999) |
 
