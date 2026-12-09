@@ -1,0 +1,26 @@
+# GitHub Actions run: https://github.com/Karakat12/shortlinks/actions/runs/48387290639
+## docker image ls
+REPOSITORY:TAG                                                    SIZE
+local/shortlinks-nginx:1.0.0                                      96.9MB
+local/shortlinks-app:1.0.0                                        231MB
+## docker run --rm --entrypoint id
+uid=10001(app) gid=10001(app) groups=10001(app)
+uid=101(nginx) gid=101(nginx) groups=101(nginx)
+## kubeconform
+Summary: 23 resources found in 9 files - Valid: 23, Invalid: 0, Errors: 0, Skipped: 0
+## Trivy (HIGH/CRITICAL) — түзетулерден КЕЙІН
+| Образ | Көлемі (сығылған) | CRITICAL | HIGH | Оның ішінде түзетуі барлары |
+|---|---|---|---|---|
+| `local/shortlinks-app:1.0.0` | 55.7 MB | 0 | 56 | 9 |
+| `local/shortlinks-nginx:1.0.0` | 27.8 MB | 0 | 0 | 0 |
+| `postgres:16-alpine` | 119.0 MB | 1 | 25 | 26 |
+| `redis:7.4-alpine` | 16.4 MB | 0 | 7 | 7 |
+##[group]Run kubeconform -strict -summary -ignore-filename-pattern 'kustomization' k8s/*.yaml | tee reports/kubeconform.txt
+## Trivy — түзетулерге ДЕЙІН (run 48386823972, b3236e3)
+| Образ | Көлемі (сығылған) | CRITICAL | HIGH | Оның ішінде түзетуі барлары |
+|---|---|---|---|---|
+| `local/shortlinks-app:1.0.0` | 57.7 MB | 2 | 86 | 16 |
+| `local/shortlinks-nginx:1.0.0` | 21.0 MB | 3 | 75 | 78 |
+| `postgres:16-alpine` | 119.0 MB | 1 | 25 | 26 |
+| `redis:7.4-alpine` | 16.4 MB | 0 | 7 | 7 |
+##[group]Run kubeconform -strict -summary -ignore-filename-pattern 'kustomization' k8s/*.yaml | tee reports/kubeconform.txt
