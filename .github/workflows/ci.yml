@@ -92,6 +92,8 @@ jobs:
         if: failure()
         run: |
           kubectl -n shortlinks get pods -o wide
+          kubectl -n shortlinks logs deploy/app --all-containers --previous --tail=50 || true
+          kubectl -n shortlinks logs deploy/app --all-containers --tail=50 || true
           kubectl -n shortlinks describe pods | tail -100
           kubectl -n shortlinks get events --sort-by=.lastTimestamp | tail -40
       - uses: actions/upload-artifact@v4
