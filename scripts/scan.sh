@@ -12,8 +12,8 @@ IMAGES=(
   "${REDIS_IMAGE:-redis:7.4-alpine}"
 )
 {
-  echo "| Образ | Көлемі | CRITICAL | HIGH |"
-  echo "|---|---|---|---|"
+  echo "| Образ | Көлемі (сығылған) | CRITICAL | HIGH | Оның ішінде түзетуі барлары |"
+  echo "|---|---|---|---|---|"
 } > "$OUT/summary.md"
 for img in "${IMAGES[@]}"; do
   name=$(echo "$img" | tr '/:' '__')
@@ -25,7 +25,15 @@ for img in "${IMAGES[@]}"; do
   size=$(docker image inspect "$img" --format '{{.Size}}' | awk '{printf "%.1f MB", $1/1000/1000}')
   crit=$(jq '[.Results[]?.Vulnerabilities[]? | select(.Severity=="CRITICAL")] | length' "$OUT/trivy_${name}.json")
   high=$(jq '[.Results[]?.Vulnerabilities[]? | select(.Severity=="HIGH")] | length' "$OUT/trivy_${name}.json")
-  echo "| \`$img\` | $size | $crit | $high |" >> "$OUT/summary.md"
+  fixable=$(jq '[.Results[]?.Vulnerabilities[]? | select((.Severity=="CRITICAL" or .Severity=="HIGH") and (.FixedVersion // "") != "")] | length' "$OUT/trivy_${name}.json")
+  echo "| \`$img\` | $size | $crit | $high | $fixable |" >> "$OUT/summary.md"
+  echo "--- $img: HIGH/CRITICAL осалдықтар саны бойынша пакеттер (топ-8) ---"
+  jq -r '[.Results[]?.Vulnerabilities[]? | select(.Severity=="CRITICAL" or .Severity=="HIGH")
+         | {p:.PkgName, t:(.Class // "os"), f:((.FixedVersion // "") != "")}]
+         | group_by(.p) | map({p:.[0].p, n:length, fix:(map(select(.f))|length)})
+         | sort_by(-.n) | .[:8][] | "\(.p): \(.n) (түзетуі бар: \(.fix))"' "$OUT/trivy_${name}.json"
+  echo "--- CRITICAL ---"
+  jq -r '.Results[]?.Vulnerabilities[]? | select(.Severity=="CRITICAL") | "\(.VulnerabilityID) \(.PkgName) \(.InstalledVersion) → \(.FixedVersion // "түзету жоқ")"' "$OUT/trivy_${name}.json"
 done
 # Dockerfile, Compose және K8s манифесттеріндегі қате конфигурацияларды тексеру
 trivy config --severity MEDIUM,HIGH,CRITICAL --output "$OUT/trivy_config.txt" .

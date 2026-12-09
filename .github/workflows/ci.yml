@@ -88,6 +88,16 @@ jobs:
           sleep 5
           BASE=http://localhost:8080 ./scripts/smoke.sh | tee reports/k8s-smoke.txt
           kubectl -n shortlinks logs deploy/app --tail=20 > reports/k8s-app-logs.txt
+      - name: NetworkPolicy test
+        run: |
+          {
+            echo "\$ kubectl -n shortlinks exec deploy/nginx -- nc -zv -w 3 app 8000   # рұқсат етілген"
+            kubectl -n shortlinks exec deploy/nginx -- nc -zv -w 3 app 8000 2>&1 && echo "=> OK" || echo "=> BLOCKED"
+            echo "\$ kubectl -n shortlinks exec deploy/nginx -- nc -zv -w 3 postgres 5432   # тыйым салынған"
+            kubectl -n shortlinks exec deploy/nginx -- nc -zv -w 3 postgres 5432 2>&1 && echo "=> OK" || echo "=> BLOCKED"
+            echo "\$ kubectl -n shortlinks exec deploy/nginx -- nc -zv -w 3 redis 6379   # тыйым салынған"
+            kubectl -n shortlinks exec deploy/nginx -- nc -zv -w 3 redis 6379 2>&1 && echo "=> OK" || echo "=> BLOCKED"
+          } | tee reports/k8s-netpol.txt
       - name: Debug on failure
         if: failure()
         run: |
